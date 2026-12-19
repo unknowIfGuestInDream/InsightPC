@@ -4,6 +4,8 @@ import com.tlcsdm.insightpc.config.I18N;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class AbstractTabBuilderTest {
 
@@ -63,5 +65,25 @@ class AbstractTabBuilderTest {
         assertEquals("50%", AbstractTabBuilder.formatPercentText(0.50));
         assertEquals("100%", AbstractTabBuilder.formatPercentText(1.0));
         assertEquals("88%", AbstractTabBuilder.formatPercentText(0.88));
+    }
+
+    @Test
+    void testIsVisibleForRefreshRequiresSelectedShowingAndNotMinimized() {
+        assertTrue(AbstractTabBuilder.isVisibleForRefresh(true, true, false));
+    }
+
+    @Test
+    void testIsVisibleForRefreshFalseWhenNotSelected() {
+        assertFalse(AbstractTabBuilder.isVisibleForRefresh(false, true, false));
+    }
+
+    @Test
+    void testIsVisibleForRefreshFalseWhenWindowNotShowing() {
+        assertFalse(AbstractTabBuilder.isVisibleForRefresh(true, false, false));
+    }
+
+    @Test
+    void testIsVisibleForRefreshFalseWhenMinimized() {
+        assertFalse(AbstractTabBuilder.isVisibleForRefresh(true, true, true));
     }
 }

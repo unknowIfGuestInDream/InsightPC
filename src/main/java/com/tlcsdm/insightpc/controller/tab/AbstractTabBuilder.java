@@ -2,19 +2,29 @@ package com.tlcsdm.insightpc.controller.tab;
 
 import com.tlcsdm.insightpc.config.I18N;
 import com.tlcsdm.insightpc.service.SystemInfoService;
+import javafx.beans.value.ChangeListener;
+import javafx.beans.value.ObservableValue;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
+import javafx.scene.Scene;
 import javafx.scene.control.Label;
 import javafx.scene.control.Tab;
+import javafx.scene.control.TabPane;
 import javafx.scene.control.TextField;
 import javafx.scene.layout.ColumnConstraints;
 import javafx.scene.layout.GridPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
+import javafx.stage.Stage;
+import javafx.stage.Window;
 import org.kordamp.ikonli.Ikon;
 import org.kordamp.ikonli.javafx.FontIcon;
 
 import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 
 /**
  * Base class for tab builders providing shared UI helper methods.
@@ -35,6 +45,118 @@ public abstract class AbstractTabBuilder {
      * Build and return the tab.
      */
     public abstract Tab build();
+
+    /**
+     * Schedule a periodic refresh that only runs while the tab is visible to the user, i.e.
+     * it is the selected tab and its window is showing and not minimized. The refresh also runs
+     * once each time the tab becomes visible so switching tabs shows fresh data immediately, and
+     * runs never overlap. Pausing hidden tabs keeps long-running CPU and I/O load low during
+     * extended sessions.
+     *
+     * @param tab     the tab the refresh belongs to
+     * @param refresh the refresh action, executed on a background thread
+     * @param period  the polling period while the tab is visible
+     * @param unit    the time unit of {@code period}
+     */
+    protected void scheduleVisibleRefresh(Tab tab, Runnable refresh, long period, TimeUnit unit) {
+        AtomicBoolean running = new AtomicBoolean(false);
+        Runnable guarded = () -> {
+            if (!running.compareAndSet(false, true)) {
+                return;
+            }
+            try {
+                refresh.run();
+            } finally {
+                running.set(false);
+            }
+        };
+        BooleanSupplier visible = trackTabVisibility(tab, () -> scheduler.execute(guarded));
+        scheduler.scheduleAtFixedRate(() -> {
+            if (visible.getAsBoolean()) {
+                guarded.run();
+            }
+        }, period, period, unit);
+    }
+
+    /**
+     * Track whether a tab is visible to the user. The returned supplier is thread-safe and can be
+     * polled from background threads to skip work the user cannot see. The supplier is {@code true}
+     * only while the tab is selected and its window is showing and not minimized. The optional
+     * {@code onShown} callback runs on the JavaFX thread each time the tab transitions to visible.
+     *
+     * @param tab     the tab to observe
+     * @param onShown action to run when the tab becomes visible, or {@code null}
+     * @return a supplier reporting the current visibility
+     */
+    protected BooleanSupplier trackTabVisibility(Tab tab, Runnable onShown) {
+        AtomicBoolean visible = new AtomicBoolean(false);
+        Runnable recompute = () -> {
+            boolean nowVisible = resolveTabVisible(tab);
+            boolean wasVisible = visible.getAndSet(nowVisible);
+            if (nowVisible && !wasVisible && onShown != null) {
+                onShown.run();
+            }
+        };
+        tab.selectedProperty().addListener((obs, was, isNow) -> recompute.run());
+        onceAvailable(tab.tabPaneProperty(), tabPane ->
+            onceAvailable(tabPane.sceneProperty(), scene ->
+                onceAvailable(scene.windowProperty(), window -> {
+                    window.showingProperty().addListener((obs, was, isNow) -> recompute.run());
+                    if (window instanceof Stage stage) {
+                        stage.iconifiedProperty().addListener((obs, was, isNow) -> recompute.run());
+                    }
+                    recompute.run();
+                })));
+        recompute.run();
+        return visible::get;
+    }
+
+    /**
+     * Decide whether a tab should refresh based on its visibility state. Extracted for testing.
+     */
+    static boolean isVisibleForRefresh(boolean tabSelected, boolean windowShowing, boolean windowIconified) {
+        return tabSelected && windowShowing && !windowIconified;
+    }
+
+    private static boolean resolveTabVisible(Tab tab) {
+        if (!tab.isSelected()) {
+            return false;
+        }
+        Window window = resolveWindow(tab);
+        if (window == null) {
+            // Not attached to a shown window yet; treat the selected tab as visible so its first
+            // refresh still runs and populates data.
+            return true;
+        }
+        boolean iconified = window instanceof Stage stage && stage.isIconified();
+        return isVisibleForRefresh(true, window.isShowing(), iconified);
+    }
+
+    private static Window resolveWindow(Tab tab) {
+        TabPane tabPane = tab.getTabPane();
+        if (tabPane == null) {
+            return null;
+        }
+        Scene scene = tabPane.getScene();
+        return scene == null ? null : scene.getWindow();
+    }
+
+    private static <T> void onceAvailable(ObservableValue<T> value, Consumer<T> consumer) {
+        T current = value.getValue();
+        if (current != null) {
+            consumer.accept(current);
+            return;
+        }
+        value.addListener(new ChangeListener<T>() {
+            @Override
+            public void changed(ObservableValue<? extends T> observable, T previous, T updated) {
+                if (updated != null) {
+                    observable.removeListener(this);
+                    consumer.accept(updated);
+                }
+            }
+        });
+    }
 
     protected FontIcon createTabIcon(Ikon icon) {
         FontIcon fontIcon = new FontIcon(icon);
