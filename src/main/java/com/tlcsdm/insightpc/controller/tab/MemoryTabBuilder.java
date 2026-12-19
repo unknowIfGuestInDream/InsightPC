@@ -94,7 +94,7 @@ public class MemoryTabBuilder extends AbstractTabBuilder {
         }
 
         // Schedule memory usage updates
-        scheduler.scheduleAtFixedRate(() -> {
+        scheduleVisibleRefresh(tab, () -> {
             GlobalMemory mem = systemInfoService.getMemory();
             long total = mem.getTotal();
             long available = mem.getAvailable();
@@ -134,7 +134,7 @@ public class MemoryTabBuilder extends AbstractTabBuilder {
                 addGridRow(runtimeGrid, row, I18N.get("memory.runtime.free"),
                     SystemInfoService.formatBytes(Math.max(runtimeTotal - runtimeUsed, 0)));
             });
-        }, 0, 3, TimeUnit.SECONDS);
+        }, 3, TimeUnit.SECONDS);
 
         ScrollPane scrollPane = new ScrollPane(content);
         scrollPane.setFitToWidth(true);

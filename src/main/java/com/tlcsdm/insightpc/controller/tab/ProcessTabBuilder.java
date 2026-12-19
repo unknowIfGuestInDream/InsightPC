@@ -45,6 +45,7 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.BooleanSupplier;
 import javax.swing.Icon;
 import javax.swing.filechooser.FileSystemView;
 
@@ -223,9 +224,12 @@ public class ProcessTabBuilder extends AbstractTabBuilder {
         cpuScopeGroup.selectedToggleProperty().addListener((obs, oldV, newV) -> refreshAction.run());
         refreshIntervalBox.valueProperty().addListener((obs, oldV, newV) -> lastAutoRefreshTime.set(0L));
 
-        refreshAction.run();
+        BooleanSupplier tabVisible = trackTabVisibility(tab, () -> {
+            lastAutoRefreshTime.set(System.nanoTime());
+            refreshAction.run();
+        });
         scheduler.scheduleAtFixedRate(() -> {
-            if (!autoRefreshCheckBox.isSelected()) {
+            if (!tabVisible.getAsBoolean() || !autoRefreshCheckBox.isSelected()) {
                 return;
             }
             int refreshInterval = getRefreshIntervalSeconds(refreshIntervalBox.getValue());

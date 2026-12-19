@@ -163,8 +163,7 @@ public class NetworkTabBuilder extends AbstractTabBuilder {
             });
         };
 
-        refreshTask.run();
-        scheduler.scheduleAtFixedRate(refreshTask, 1, 1, TimeUnit.SECONDS);
+        scheduleVisibleRefresh(tab, refreshTask, 1, TimeUnit.SECONDS);
 
         ScrollPane scrollPane = new ScrollPane(content);
         scrollPane.setFitToWidth(true);

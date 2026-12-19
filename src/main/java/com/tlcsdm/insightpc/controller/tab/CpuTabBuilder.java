@@ -192,7 +192,7 @@ public class CpuTabBuilder extends AbstractTabBuilder {
         // Schedule CPU usage updates
         final long[][] prevTicksHolder = {cpu.getSystemCpuLoadTicks()};
         final long[][][] prevCoreTicks = {cpu.getProcessorCpuLoadTicks()};
-        scheduler.scheduleAtFixedRate(() -> {
+        scheduleVisibleRefresh(tab, () -> {
             double cpuLoad = cpu.getSystemCpuLoadBetweenTicks(prevTicksHolder[0]);
             prevTicksHolder[0] = cpu.getSystemCpuLoadTicks();
             double[] coreLoads = cpu.getProcessorCpuLoadBetweenTicks(prevCoreTicks[0]);
@@ -223,7 +223,7 @@ public class CpuTabBuilder extends AbstractTabBuilder {
                 }
                 series.getData().get(dataSize - 1).setYValue(normalizedCpuLoad * 100);
             });
-        }, 1, 2, TimeUnit.SECONDS);
+        }, 2, TimeUnit.SECONDS);
 
         ScrollPane leftScrollPane = new ScrollPane(leftContent);
         leftScrollPane.setFitToWidth(true);
